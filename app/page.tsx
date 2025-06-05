@@ -12,7 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Terminal, Copy } from "lucide-react"
 import Image from "next/image"
 import ExportBar from "@/components/export-bar"
-import StyleSelector from "@/components/style-selector" // Import the new StyleSelector component
+import StyleSelector from "@/components/style-selector"
 
 export default function Prompster() {
   const [openAIApiKey, setOpenAIApiKey] = useState<string>("")
@@ -22,7 +22,8 @@ export default function Prompster() {
   const [generatedOutput, setGeneratedOutput] = useState<string>("")
   const [selectedModel, setSelectedModel] = useState<string>("")
   const [selectedFramework, setSelectedFramework] = useState<string>("Auto Detect")
-  const [selectedStyle, setSelectedStyle] = useState<string>("dev-tool") // New state for selected style
+  const [selectedStyle, setSelectedStyle] = useState<string>("dev-tool")
+  const [selectedPersona, setSelectedPersona] = useState<string>("engineer") // New state for persona
   const [isLoading, setIsLoading] = useState<boolean>(false)
   const { toast } = useToast()
   const outputRef = useRef<HTMLTextAreaElement>(null)
@@ -97,7 +98,8 @@ export default function Prompster() {
           modelId: selectedModel,
           apiKey: apiKey,
           framework: selectedFramework,
-          style: selectedStyle, // Pass selected style
+          style: selectedStyle,
+          persona: selectedPersona, // Pass selected persona
         }),
       })
 
@@ -127,6 +129,7 @@ export default function Prompster() {
     groqApiKey,
     selectedFramework,
     selectedStyle,
+    selectedPersona,
     toast,
   ])
 
@@ -297,20 +300,22 @@ export default function Prompster() {
             </Select>
           </div>
 
-          {/* New StyleSelector Component */}
+          {/* Enhanced StyleSelector Component with Persona */}
           <div className="grid gap-4">
-            <h3 className="text-lg font-semibold">4. How should Prompster format the output?</h3>
+            <h3 className="text-lg font-semibold">4. Choose Style & Persona</h3>
             <StyleSelector
               onSelectStyle={setSelectedStyle}
               selectedStyle={selectedStyle}
-              previewText={generatedOutput} // Pass generatedOutput for preview
+              onSelectPersona={setSelectedPersona}
+              selectedPersona={selectedPersona}
+              previewText={generatedOutput}
             />
           </div>
 
           <div className="grid gap-4">
             <h3 className="text-lg font-semibold">5. Enter Your Prompt</h3>
             <Textarea
-              placeholder="e.g., My app keeps crashing when I tap this button, I don’t wanna rewrite the whole thing tho. Just find another way."
+              placeholder="e.g., My app keeps crashing when I tap this button, I don't wanna rewrite the whole thing tho. Just find another way."
               value={currentPrompt}
               onChange={(e) => setCurrentPrompt(e.target.value)}
               rows={8}

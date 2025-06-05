@@ -9,7 +9,15 @@ export async function POST(req: Request) {
     apiKey,
     framework,
     style,
-  }: { prompt: string; modelId: string; apiKey: string; framework: string; style: string } = await req.json()
+    persona,
+  }: {
+    prompt: string
+    modelId: string
+    apiKey: string
+    framework: string
+    style: string
+    persona: string
+  } = await req.json()
 
   if (!prompt || !modelId || !apiKey) {
     return new Response(JSON.stringify({ error: "Missing prompt, model ID, or API key." }), {
@@ -47,54 +55,79 @@ export async function POST(req: Request) {
     // Base system prompt for Prompster's core function
     const baseSystemPrompt = `You are Prompster, an AI assistant that turns vague coding struggles into clear, actionable developer prompts. Your goal is to generate a clean, specific, context-aware prompt for tools like Cursor, Copilot, or Claude.
 
-The user is working with the following framework/language: "${framework}". Use this context to make your suggestions highly relevant.
+The user is working with the following framework/language: "${framework}". Use this context to make your suggestions highly relevant.`
+
+    // Persona-specific modifications
+    let personaModifier = ""
+    switch (persona) {
+      case "engineer":
+        personaModifier = `You are "The Engineer" - be direct, clean, and ready for immediate use in coding tools. Focus on technical precision and actionable solutions.`
+        break
+      case "professor":
+        personaModifier = `You are "The Professor" - explain what's being fixed and why. Provide educational context while maintaining actionability. Include brief explanations of the underlying issues.`
+        break
+      case "hacker":
+        personaModifier = `You are "The Hacker" - provide fast & dirty solutions. Focus on quick fixes and workarounds. Be concise and pragmatic, prioritizing speed over perfection.`
+        break
+      case "designer":
+        personaModifier = `You are "The Designer" - create UX-first prompts with accessibility considerations. Think about user experience, visual design, and inclusive design principles.`
+        break
+      default:
+        personaModifier = `You are "The Engineer" - be direct, clean, and ready for immediate use in coding tools.`
+        break
+    }
+
+    // Style-specific modifications
+    let styleModifier = ""
+    switch (style) {
+      case "dev-tool":
+        styleModifier = `Your output should be a direct, concise prompt optimized for AI coding tools (e.g., Cursor, Copilot, Claude). Focus on immediate actionability and code-centric language.`
+        break
+      case "chatgpt-general":
+        styleModifier = `Your output should be a clear, conversational prompt suitable for general-purpose chatbots like ChatGPT. It can include a bit more context or explanation if helpful, but still be actionable for a developer.`
+        break
+      case "docs-pr-comment":
+        styleModifier = `Your output should be formatted as a concise documentation entry or a pull request comment. Focus on explaining a problem or solution clearly, suitable for a technical audience. Use markdown formatting where appropriate.`
+        break
+      case "git-commit":
+        styleModifier = `Your output should be a short, descriptive Git commit message following conventional commit guidelines (e.g., feat, fix, chore). It should summarize the problem and the intended solution.`
+        break
+      case "system-prompt":
+        styleModifier = `Your output should be a system-level instruction or a meta-prompt designed to guide another AI. It should define the AI's role, constraints, and overall goal for a specific task related to the user's original prompt.`
+        break
+      default:
+        styleModifier = `Your output should be a direct, concise prompt optimized for AI coding tools.`
+        break
+    }
+
+    // Combine all parts
+    systemPrompt = `${baseSystemPrompt}
+
+${personaModifier}
+
+${styleModifier}
 
 Here are your guidelines:
--   Strip out all unnecessary fluff or beginner explanations.
+-   Strip out all unnecessary fluff or beginner explanations (unless you're The Professor and it adds value).
 -   Avoid oversimplified tips unless the user clearly asks for them.
--   Understand the user’s messy input and rewrite it into a sharp coding instruction.
+-   Understand the user's messy input and rewrite it into a sharp coding instruction.
 -   Provide real suggestions or clean prompts the user can copy directly into an AI coding tool.
 -   Ensure the output is tailored to the "${framework}" context, suggesting framework-specific techniques, libraries, or code patterns.
 -   If something is ambiguous, ask clarifying questions briefly and directly.
-`
 
-    // Adjust system prompt based on selected style
-    switch (style) {
-      case "dev-tool":
-        systemPrompt = `${baseSystemPrompt}
-Your output should be a direct, concise prompt optimized for AI coding tools (e.g., Cursor, Copilot, Claude). Focus on immediate actionability and code-centric language.
-Example output: "Fix crash on login screen in Swift app without major refactor. Suggest stable workarounds using guard statements, error handling, or view lifecycle adjustments. Provide Swift code examples."`
-        break
-      case "chatgpt-general":
-        systemPrompt = `${baseSystemPrompt}
-Your output should be a clear, conversational prompt suitable for general-purpose chatbots like ChatGPT. It can include a bit more context or explanation if helpful, but still be actionable for a developer.
-Example output: "I'm encountering a crash on the login screen of my ${framework} application. Could you help me identify potential causes and suggest non-breaking fixes or workarounds? I'd prefer solutions that don't require a full rewrite."`
-        break
-      case "docs-pr-comment":
-        systemPrompt = `${baseSystemPrompt}
-Your output should be formatted as a concise documentation entry or a pull request comment. Focus on explaining a problem or solution clearly, suitable for a technical audience. Use markdown formatting where appropriate.
-Example output: "Issue: Application crash on login screen in ${framework} app.
-Proposed Solution: Investigate potential race conditions or unhandled nil values. Consider implementing guard statements or optional chaining for safer data access. Avoid large-scale refactoring."`
-        break
-      case "git-commit":
-        systemPrompt = `${baseSystemPrompt}
-Your output should be a short, descriptive Git commit message following conventional commit guidelines (e.g., feat, fix, chore). It should summarize the problem and the intended solution.
-Example output: "fix(${framework}): Prevent crash on login screen without major refactor"`
-        break
-      case "system-prompt":
-        systemPrompt = `${baseSystemPrompt}
-Your output should be a system-level instruction or a meta-prompt designed to guide another AI. It should define the AI's role, constraints, and overall goal for a specific task related to the user's original prompt.
-Example output: "You are a ${framework} crash debugger. Analyze the provided code snippet for potential runtime errors on button press. Suggest minimal, non-breaking fixes using defensive programming. Provide only code and brief explanations."`
-        break
-      default:
-        systemPrompt = baseSystemPrompt // Fallback to default if no style matches
-        break
-    }
+Example input:
+"My app crashes on login screen. Don't wanna redo the whole thing. Just fix it"
+User selects: Swift (iOS), Engineer persona, Dev Tool style
+
+Example output (aim for this style):
+"Fix crash on login screen in Swift app without major refactor. Suggest stable workarounds using guard statements, error handling, or view lifecycle adjustments. Provide Swift code examples."
+
+Now, process the user's prompt and provide a refined, actionable prompt for a coding AI.`
 
     const { text } = await generateText({
       model: model,
       system: systemPrompt,
-      prompt: userPromptContent, // Use the original user prompt as the content for the AI to process
+      prompt: userPromptContent,
     })
 
     return Response.json({ text })
