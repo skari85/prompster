@@ -10,6 +10,9 @@ export async function POST(req: Request) {
     framework,
     style,
     persona,
+    detailLevel,
+    explainPrompt,
+    taskType,
   }: {
     prompt: string
     modelId: string
@@ -17,6 +20,9 @@ export async function POST(req: Request) {
     framework: string
     style: string
     persona: string
+    detailLevel?: number
+    explainPrompt?: boolean
+    taskType?: string
   } = await req.json()
 
   if (!prompt || !modelId || !apiKey) {
@@ -100,12 +106,30 @@ The user is working with the following framework/language: "${framework}". Use t
         break
     }
 
+    // Add detail level and task type to the system prompt
+    let detailModifier = ""
+    if (detailLevel === 1) detailModifier = "Be as concise and minimal as possible. Only include the essentials."
+    else if (detailLevel === 3) detailModifier = "Be extremely thorough and detailed. Cover edge cases and provide extra context."
+    else detailModifier = "Balance brevity and detail."
+    let taskModifier = ""
+    switch (taskType) {
+      case "build": taskModifier = "The user wants to build a new component or feature."; break
+      case "fix": taskModifier = "The user wants to fix a bug."; break
+      case "refactor": taskModifier = "The user wants to refactor existing code."; break
+      case "docs": taskModifier = "The user wants to write or improve documentation."; break
+      case "test": taskModifier = "The user wants to add or improve tests."; break
+      default: taskModifier = ""; break
+    }
+
     // Combine all parts
     systemPrompt = `${baseSystemPrompt}
 
 ${personaModifier}
 
 ${styleModifier}
+
+${detailModifier}
+${taskModifier}
 
 Here are your guidelines:
 -   Strip out all unnecessary fluff or beginner explanations (unless you're The Professor and it adds value).
@@ -130,7 +154,11 @@ Now, process the user's prompt and provide a refined, actionable prompt for a co
       prompt: userPromptContent,
     })
 
-    return Response.json({ text })
+    let outputText = text
+    if (explainPrompt) {
+      outputText += "\n\n---\nExplanation: This prompt is designed to... (AI: briefly explain what the generated prompt will do and why it is effective for the user's context.)"
+    }
+    return Response.json({ text: outputText })
   } catch (error: any) {
     console.error("Error in AI generation:", error)
     let errorMessage = "An unexpected error occurred during AI generation."
