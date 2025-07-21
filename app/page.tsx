@@ -13,6 +13,9 @@ import { Terminal, Copy } from "lucide-react"
 import Image from "next/image"
 import ExportBar from "@/components/export-bar"
 import StyleSelector from "@/components/style-selector"
+import { Slider } from "@/components/ui/slider"
+import { Switch } from "@/components/ui/switch"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 export default function Prompster() {
   const [openAIApiKey, setOpenAIApiKey] = useState<string>("")
@@ -27,6 +30,13 @@ export default function Prompster() {
   const [isLoading, setIsLoading] = useState<boolean>(false)
   const { toast } = useToast()
   const outputRef = useRef<HTMLTextAreaElement>(null)
+  const [detailLevel, setDetailLevel] = useState<number>(2) // 1=min, 2=med, 3=max
+  const [explainPrompt, setExplainPrompt] = useState<boolean>(false)
+  const [taskType, setTaskType] = useState<string>("")
+  const [polishInput, setPolishInput] = useState<string>("")
+  const [polishedPrompt, setPolishedPrompt] = useState<string>("")
+  const [showFeedback, setShowFeedback] = useState<boolean>(false)
+  const [feedback, setFeedback] = useState<string>("")
 
   // Load API keys from localStorage on component mount
   useEffect(() => {
@@ -99,7 +109,10 @@ export default function Prompster() {
           apiKey: apiKey,
           framework: selectedFramework,
           style: selectedStyle,
-          persona: selectedPersona, // Pass selected persona
+          persona: selectedPersona,
+          detailLevel,
+          explainPrompt,
+          taskType,
         }),
       })
 
@@ -131,6 +144,9 @@ export default function Prompster() {
     selectedStyle,
     selectedPersona,
     toast,
+    detailLevel,
+    explainPrompt,
+    taskType,
   ])
 
   const handleCopyOutput = useCallback(() => {
@@ -157,6 +173,21 @@ export default function Prompster() {
       description: "All API keys have been removed from your browser's local storage.",
     })
   }, [toast])
+
+  const handlePolish = useCallback(async () => {
+    if (!polishInput.trim()) return
+    try {
+      const response = await fetch("/api/polish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: polishInput, style: detailLevel === 1 ? "concise" : detailLevel === 3 ? "verbose" : "default" }),
+      })
+      const data = await response.json()
+      setPolishedPrompt(data.text)
+    } catch (e) {
+      setPolishedPrompt("Error: Could not polish prompt.")
+    }
+  }, [polishInput, detailLevel])
 
   const availableModels = [
     {
@@ -192,6 +223,14 @@ export default function Prompster() {
   ].filter((model) => model.enabled)
 
   const frameworks = ["Auto Detect", "React", "React Native", "Swift (iOS)", "Flutter", "Node.js", "Python", "Other"]
+
+  const taskTypes = [
+    { label: "Build a component", value: "build" },
+    { label: "Fix a bug", value: "fix" },
+    { label: "Refactor", value: "refactor" },
+    { label: "Write docs", value: "docs" },
+    { label: "Add tests", value: "test" },
+  ]
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center p-4 md:p-8 bg-gray-50 dark:bg-gray-900">
@@ -312,6 +351,53 @@ export default function Prompster() {
             />
           </div>
 
+          {/* Section: Task Type Selector */}
+          <div className="grid gap-4">
+            <h3 className="text-lg font-semibold">Task Type</h3>
+            <Select value={taskType} onValueChange={setTaskType}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select a task type" />
+              </SelectTrigger>
+              <SelectContent>
+                {taskTypes.map((t) => (
+                  <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {/* Section: Level of Detail Slider */}
+          <div className="grid gap-4">
+            <h3 className="text-lg font-semibold flex items-center gap-2">Level of Detail
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="ml-1 cursor-pointer">🛈</span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <span>Adjust how verbose or minimal the generated prompt is.</span>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </h3>
+            <div className="flex items-center gap-4">
+              <span>Minimal</span>
+              <Slider min={1} max={3} step={1} value={[detailLevel]} onValueChange={([v]) => setDetailLevel(v)} className="w-1/2" />
+              <span>Detailed</span>
+            </div>
+          </div>
+          {/* Section: Explain Prompt Toggle */}
+          <div className="flex items-center gap-2">
+            <Switch checked={explainPrompt} onCheckedChange={setExplainPrompt} id="explain-toggle" />
+            <Label htmlFor="explain-toggle">Explain what this prompt will do</Label>
+          </div>
+          {/* Section: Prompt Rewrite/Polish */}
+          <div className="grid gap-2 border-t pt-4 mt-4">
+            <h3 className="text-lg font-semibold">Prompt Rewrite (Polish)</h3>
+            <Textarea placeholder="Paste a prompt to polish..." value={polishInput} onChange={e => setPolishInput(e.target.value)} rows={3} />
+            <Button onClick={handlePolish} disabled={!polishInput.trim()}>Polish Prompt</Button>
+            {polishedPrompt && <Textarea value={polishedPrompt} readOnly rows={3} className="bg-gray-100 dark:bg-gray-800" />}
+          </div>
+
           <div className="grid gap-4">
             <h3 className="text-lg font-semibold">5. Enter Your Prompt</h3>
             <Textarea
@@ -351,6 +437,15 @@ export default function Prompster() {
               )}
             </div>
             {generatedOutput && <ExportBar prompt={generatedOutput} />}
+            {/* Section: Feedback */}
+            {generatedOutput && (
+              <div className="flex items-center gap-2 mt-2">
+                <span>Was this prompt helpful?</span>
+                <Button variant={feedback === "up" ? "default" : "outline"} size="icon" onClick={() => setFeedback("up")}>👍</Button>
+                <Button variant={feedback === "down" ? "default" : "outline"} size="icon" onClick={() => setFeedback("down")}>👎</Button>
+                {feedback && <span className="ml-2">Thanks for your feedback!</span>}
+              </div>
+            )}
           </div>
         </CardContent>
         <CardFooter className="text-sm text-gray-500 dark:text-gray-400 text-center">
