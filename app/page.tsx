@@ -13,6 +13,8 @@ import { Terminal, Copy } from "lucide-react"
 import Image from "next/image"
 import ExportBar from "@/components/export-bar"
 import StyleSelector from "@/components/style-selector"
+import { Slider } from "@/components/ui/slider"
+import { Switch } from "@/components/ui/switch"
 
 export default function Prompster() {
   const [openAIApiKey, setOpenAIApiKey] = useState<string>("")
@@ -24,6 +26,9 @@ export default function Prompster() {
   const [selectedFramework, setSelectedFramework] = useState<string>("Auto Detect")
   const [selectedStyle, setSelectedStyle] = useState<string>("dev-tool")
   const [selectedPersona, setSelectedPersona] = useState<string>("engineer") // New state for persona
+  const [selectedTaskType, setSelectedTaskType] = useState<string>("")
+  const [detailLevel, setDetailLevel] = useState<number>(2) // 1=minimal, 2=medium, 3=detailed
+  const [explainPrompt, setExplainPrompt] = useState<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(false)
   const { toast } = useToast()
   const outputRef = useRef<HTMLTextAreaElement>(null)
@@ -99,7 +104,10 @@ export default function Prompster() {
           apiKey: apiKey,
           framework: selectedFramework,
           style: selectedStyle,
-          persona: selectedPersona, // Pass selected persona
+          persona: selectedPersona,
+          taskType: selectedTaskType,
+          detailLevel: detailLevel,
+          explainPrompt: explainPrompt,
         }),
       })
 
@@ -130,6 +138,9 @@ export default function Prompster() {
     selectedFramework,
     selectedStyle,
     selectedPersona,
+    selectedTaskType,
+    detailLevel,
+    explainPrompt,
     toast,
   ])
 
@@ -192,6 +203,14 @@ export default function Prompster() {
   ].filter((model) => model.enabled)
 
   const frameworks = ["Auto Detect", "React", "React Native", "Swift (iOS)", "Flutter", "Node.js", "Python", "Other"]
+
+  const taskTypes = [
+    { label: "Build a Component", value: "build-component" },
+    { label: "Fix a Bug", value: "fix-bug" },
+    { label: "Refactor", value: "refactor" },
+    { label: "Write Docs", value: "write-docs" },
+    { label: "Add Tests", value: "add-tests" },
+  ]
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center p-4 md:p-8 bg-gray-50 dark:bg-gray-900">
@@ -300,9 +319,46 @@ export default function Prompster() {
             </Select>
           </div>
 
+          <div className="grid gap-4">
+            <h3 className="text-lg font-semibold">4. Select a Task Type</h3>
+            <Select value={selectedTaskType} onValueChange={setSelectedTaskType}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select a task type" />
+              </SelectTrigger>
+              <SelectContent>
+                {taskTypes.map((task) => (
+                  <SelectItem key={task.value} value={task.value}>
+                    {task.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid gap-4">
+            <h3 className="text-lg font-semibold">5. Output Preferences</h3>
+            <div className="flex flex-col gap-4">
+              <div>
+                <Label className="mb-2">Level of Detail: {detailLevel === 1 ? "Minimal" : detailLevel === 2 ? "Medium" : "Super Detailed"}</Label>
+                <Slider
+                  min={1}
+                  max={3}
+                  step={1}
+                  value={[detailLevel]}
+                  onValueChange={(v) => setDetailLevel(v[0])}
+                  className="mt-2"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="explain-switch">Explain Prompt</Label>
+                <Switch id="explain-switch" checked={explainPrompt} onCheckedChange={setExplainPrompt} />
+              </div>
+            </div>
+          </div>
+
           {/* Enhanced StyleSelector Component with Persona */}
           <div className="grid gap-4">
-            <h3 className="text-lg font-semibold">4. Choose Style & Persona</h3>
+            <h3 className="text-lg font-semibold">6. Choose Style & Persona</h3>
             <StyleSelector
               onSelectStyle={setSelectedStyle}
               selectedStyle={selectedStyle}
@@ -313,7 +369,7 @@ export default function Prompster() {
           </div>
 
           <div className="grid gap-4">
-            <h3 className="text-lg font-semibold">5. Enter Your Prompt</h3>
+            <h3 className="text-lg font-semibold">7. Enter Your Prompt</h3>
             <Textarea
               placeholder="e.g., My app keeps crashing when I tap this button, I don't wanna rewrite the whole thing tho. Just find another way."
               value={currentPrompt}
@@ -327,7 +383,7 @@ export default function Prompster() {
           </div>
 
           <div className="grid gap-4">
-            <h3 className="text-lg font-semibold">6. Generated Output</h3>
+            <h3 className="text-lg font-semibold">8. Generated Output</h3>
             <div className="relative">
               <Textarea
                 id="generated-output"

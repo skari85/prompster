@@ -10,6 +10,9 @@ export async function POST(req: Request) {
     framework,
     style,
     persona,
+    taskType,
+    detailLevel,
+    explainPrompt,
   }: {
     prompt: string
     modelId: string
@@ -17,6 +20,9 @@ export async function POST(req: Request) {
     framework: string
     style: string
     persona: string
+    taskType: string
+    detailLevel: number
+    explainPrompt: boolean
   } = await req.json()
 
   if (!prompt || !modelId || !apiKey) {
@@ -100,12 +106,58 @@ The user is working with the following framework/language: "${framework}". Use t
         break
     }
 
+    // Task type specific modifications
+    let taskModifier = ""
+    switch (taskType) {
+      case "build-component":
+        taskModifier = `The user selected \"Build a Component\". Provide guidance focused on scaffolding new code, component structure, and best practices for implementation.`
+        break
+      case "fix-bug":
+        taskModifier = `The user selected \"Fix a Bug\". Focus the prompt on debugging steps, targeted fixes, and avoiding broad refactors.`
+        break
+      case "refactor":
+        taskModifier = `The user selected \"Refactor\". Emphasize cleaner architecture, improved readability, and maintainability.`
+        break
+      case "write-docs":
+        taskModifier = `The user selected \"Write Docs\". Focus on generating clear explanations, code comments, and illustrative examples.`
+        break
+      case "add-tests":
+        taskModifier = `The user selected \"Add Tests\". Concentrate on writing unit/integration tests, edge cases, and coverage strategies.`
+        break
+      default:
+        taskModifier = ""
+        break
+    }
+
+    // Detail level modifications
+    let detailModifier = ""
+    if (detailLevel !== undefined) {
+      if (detailLevel <= 1) {
+        detailModifier = `Keep the generated prompt minimal and concise, covering only the essentials.`
+      } else if (detailLevel === 2) {
+        detailModifier = `Provide a balanced amount of detail, covering common edge cases without being overly verbose.`
+      } else {
+        detailModifier = `Be thorough and explicit. Cover edge cases, alternative approaches, and the rationale behind suggestions.`
+      }
+    }
+
+    // Explain toggle
+    const explainModifier = explainPrompt
+      ? `After generating the refined prompt, append a short \"Explanation\" section (markdown heading) that briefly explains why this prompt is effective.`
+      : ""
+
     // Combine all parts
     systemPrompt = `${baseSystemPrompt}
 
 ${personaModifier}
 
 ${styleModifier}
+
+${taskModifier}
+
+${detailModifier}
+
+${explainModifier}
 
 Here are your guidelines:
 -   Strip out all unnecessary fluff or beginner explanations (unless you're The Professor and it adds value).
